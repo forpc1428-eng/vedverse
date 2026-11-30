@@ -1,7 +1,7 @@
 // ============================================================================
 //  VEDVERSE — main controller
 // ============================================================================
-import { store, stats, paid, sum, daily, money, compact, timeAgo, exportJSON, exportCSV, importData, seedDemo, DAY, startOfDay, rangeStart } from './store.js';
+import { store, stats, paid, sum, daily, money, compact, timeAgo, stamp, exportJSON, exportCSV, importData, seedDemo, DAY, startOfDay, rangeStart } from './store.js';
 import { icon, LOGO } from './icons.js';
 import { CATALOG, renderWidget, renderCustom, METRICS, RANGES, DISPLAYS, ring, bars, donut } from './widgets.js';
 import * as UPI from './upi.js';
@@ -13,6 +13,7 @@ import { haptic, sfx, shatter, confetti, playMonth } from './fx.js';
 import { initNotify, onResume as notifResume, settingsRows as notifRows, statusRow as notifStatusRow, refreshStatus as notifRefresh, NOTIF_KEYS, onNotifSetting, openNotifStudio, allow as notifAllow, test as notifTest } from './notify.js';
 import { isBudget, budgetHomeHTML, openAddExpense, openCatBudgets, openAddSavings, modePickerHTML } from './budget.js';
 import { quickAdd, undoQuick, openQuickEditor, openRecurring, applyRecurring } from './budgetx.js';
+import { initKeyboard, refreshKeyboard, KB_STYLES, kbPreviewHTML } from './keyboard.js';
 
 import { THEMES } from './themes.js';
 export { THEMES };
@@ -60,6 +61,8 @@ function applyAppearance() {
   root.classList.toggle('no-grain', !s.grain);
   root.classList.toggle('no-labels', !s.dockLabels);
   root.classList.toggle('reduced', !!s.reducedMotion);
+  ['Press', 'Glow', 'Shine', 'Tilt', 'List', 'Sheet', 'Screen', 'Blob', 'Knob', 'Toast', 'Bars', 'Icon', 'Orb'].forEach(k => root.classList.toggle('mi-off-' + k.toLowerCase(), s['mi' + k] === false));
+  try { refreshKeyboard(); } catch (e) {}
   const m = $('meta[name=theme-color]'); if (m) m.content = t.bg0;
   if (s.fontFamily) { root.style.setProperty('--font-d', `'${s.fontFamily}',system-ui,sans-serif`); root.style.setProperty('--font-b', `'${s.fontFamily}',system-ui,sans-serif`); }
   else { root.style.removeProperty('--font-d'); root.style.removeProperty('--font-b'); }
@@ -240,7 +243,7 @@ function moveBlob() {
   const w = Math.min(70, on.offsetWidth - 6);
   const left = on.offsetLeft + (on.offsetWidth - w) / 2;
   const prevLeft = blob.style.left === '' ? left : parseFloat(blob.style.left) + (parseFloat(blob.style.width) - w) / 2 || left;
-  const stretch = Math.min(40, Math.abs(left - prevLeft) * 0.35);  // liquid stretch, kept centred
+  const stretch = store.s.miBlob === false ? 0 : Math.min(40, Math.abs(left - prevLeft) * 0.35);  // liquid stretch, kept centred
   blob.style.opacity = 1;
   blob.style.width = (w + stretch) + 'px';
   blob.style.left = (left - stretch / 2) + 'px';
@@ -447,7 +450,7 @@ function renderHistory() {
   const body = Object.keys(groups).sort((a, b) => b - a).map(d => {
     const items = groups[d];
     const tot = sum(items.filter(t => t.status === 'paid'));
-    return `<div class="day-h"><span>${dayLabel(+d)}</span><span class="num">${money(tot)}</span></div><div class="list glass">${items.map(t => txRow(t, i++)).join('')}</div>`;
+    return `<div class="day-h"><span>${dayLabel(+d)}</span><span class="num">${money(tot)}</span></div><div class="list glass">${items.map(t => txRow(t, i++, false)).join('')}</div>`;
   }).join('') + (more ? `<button class="btn press" id="histMore" style="width:100%;margin-top:12px">Show ${Math.min(more, 120)} more</button>` : '');
   const hadSearchFocus = document.activeElement && document.activeElement.id === 'histSearch';
   el.classList.toggle('sky-mode', skyMode);
@@ -483,9 +486,9 @@ function openHistFilter() {
     },
   });
 }
-function txRow(t, i = 0) {
+function txRow(t, i = 0, full = true) {
   const c = store.cat(t.cat);
-  return `<div class="tx" data-tx="${t.id}" style="--i:${Math.min(i, 20)}"><div class="av" style="--c:${c.color}">${c.icon}</div><div class="grow"><b>${esc(t.pn || t.pa || 'Payment')}</b><small>${new Date(t.ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })} · ${esc(t.note || c.name)}</small></div><div class="amt"><b class="num">${money(t.am)}</b><span class="status ${t.status}">${t.status}</span></div></div>`;
+  return `<div class="tx" data-tx="${t.id}" style="--i:${Math.min(i, 20)}"><div class="av" style="--c:${c.color}">${c.icon}</div><div class="grow"><b>${esc(t.pn || t.pa || 'Payment')}</b><small>${full ? stamp(t.ts) : new Date(t.ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })} · ${esc(t.note || c.name)}</small></div><div class="amt"><b class="num">${money(t.am)}</b><span class="status ${t.status}">${t.status}</span></div></div>`;
 }
 // knobs re-measure whenever their segment changes size (fonts loading, language switch, rotation)
 const segRO = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(es => es.forEach(e => segKnob(e.target))) : null;
@@ -677,6 +680,38 @@ const SETTINGS = () => [
     { k: 'hapticStrength', t: 'seg', label: 'Haptic strength', opts: { light: 'Light', normal: 'Normal', strong: 'Strong' } },
     { k: 'animSpeed', t: 'seg', label: 'Animation speed', opts: { calm: 'Calm', normal: 'Normal', snappy: 'Snappy', none: 'None' } },
   ] },
+  { id: 'keyboard', h: 'Keyboard', ic: 'keypad', d: 'Built-in keyboard, 12 styles, calculator keys', rows: [
+    { k: 'kbOn', t: 'toggle', label: 'Vedverse keyboard', sub: 'Use the built-in keyboard instead of your phone’s. The 🌐 key switches a field back to your phone’s keyboard.' },
+    { k: 'kbNum', t: 'toggle', label: 'For amounts', sub: 'Big number pad with calculator keys' },
+    { k: 'kbText', t: 'toggle', label: 'For text', sub: 'Notes, names, search' },
+    { t: 'kbstyles' },
+    { k: 'kbHeight', t: 'seg', label: 'Key size', opts: { compact: 'Compact', normal: 'Normal', tall: 'Tall' } },
+    { k: 'kbCalc', t: 'toggle', label: 'Calculator keys', sub: '+ − × ÷ = beside the number pad (120+45 → 165)' },
+    { k: 'kbPopup', t: 'toggle', label: 'Key preview', sub: 'The letter pops up above your finger' },
+    { k: 'kbSound', t: 'toggle', label: 'Key sound' },
+    { k: 'kbHaptic', t: 'toggle', label: 'Key vibration' },
+    { t: 'h', label: 'Adding expenses' },
+    { k: 'kbAutoExpense', t: 'toggle', label: 'Open the keyboard straight away', sub: 'When “Add expense” opens, the amount is ready to type' },
+  ] },
+  { id: 'motion', h: 'Micro-interactions', ic: 'hand', d: 'Every little animation, on or off', rows: [
+    { k: 'miPress', t: 'toggle', label: 'Press squish', sub: 'Buttons shrink a little when tapped' },
+    { k: 'miBurst', t: 'toggle', label: 'Tap light burst', sub: 'A soft flash where your finger lands' },
+    { k: 'miGlow', t: 'toggle', label: 'Glass light', sub: 'Glass cards catch light where you touch' },
+    { k: 'miShine', t: 'toggle', label: 'Widget shine', sub: 'Light sweeping across widgets' },
+    { k: 'miTilt', t: 'toggle', label: 'Widget tilt', sub: 'Widgets lean with your phone' },
+    { k: 'miList', t: 'toggle', label: 'List entrance', sub: 'Rows and widgets glide in one by one' },
+    { k: 'miSheet', t: 'toggle', label: 'Sheet slide', sub: 'Pop-ups slide and bounce in' },
+    { k: 'miScreen', t: 'toggle', label: 'Screen transition', sub: 'Tabs fade and rise when switching' },
+    { k: 'miBlob', t: 'toggle', label: 'Dock stretch', sub: 'The dock highlight stretches as it moves' },
+    { k: 'miIcon', t: 'toggle', label: 'Dock icon lift', sub: 'The active icon grows and glows' },
+    { k: 'miKnob', t: 'toggle', label: 'Option slider glide', sub: 'The highlight glides between options' },
+    { k: 'miToast', t: 'toggle', label: 'Message pop', sub: 'Little messages bounce in' },
+    { k: 'miBars', t: 'toggle', label: 'Chart grow', sub: 'Bars and progress fill up' },
+    { k: 'miOrb', t: 'toggle', label: 'Scan button breathing', sub: 'The centre button pulses softly' },
+    { k: 'miScroll', t: 'toggle', label: 'Smooth scroll to field', sub: 'Glide to the field you’re typing in' },
+    { t: 'h', label: 'Also here' },
+    { t: 'btn', label: 'Sounds, haptics and animation speed', sub: 'Sound & touch', act: 'setcat:sound' },
+  ] },
   { id: 'security', h: 'Security', ic: 'lock', d: 'Lock, fingerprint, privacy', rows: [
     { k: 'hideAmounts', t: 'toggle', label: 'Hide amounts', sub: 'Also from the eye button at the top' },
     { k: 'lock', t: 'toggle', label: 'App lock (PIN)' },
@@ -710,6 +745,7 @@ function renderSettings() {
       case 'studio': return `<div class="row col"><div class="lbl"><b>Widget Studio</b><small>26 animated home-screen widgets: orbit rings, twinkling stars, sliding cards. Design new ones visually or as code.</small></div><button class="btn primary press mt" data-act="studio">${icon('grid')} Open Widget Studio</button></div>`;
       case 'notifstatus': return notifStatusRow();
       case 'chips': return `<div class="row col"><div class="lbl"><b>${r.label}</b>${r.sub ? `<small>${r.sub}</small>` : ''}</div><div class="font-grid mt" data-segk="${r.k}">${Object.entries(r.opts).map(([k, l]) => `<button class="font-chip press ${String(v) === k ? 'on' : ''}" data-sv="${esc(k)}">${l}</button>`).join('')}</div></div>`;
+      case 'kbstyles': return `<div class="row col"><div class="lbl"><b>Keyboard style</b><small>${Object.keys(KB_STYLES).length} looks</small></div><div class="kb-picks mt">${Object.entries(KB_STYLES).map(([k, n]) => `<button class="kb-pick press ${(s.kbStyle || 'glass') === k ? 'on' : ''}" data-kbs="${k}">${kbPreviewHTML(k)}<small>${n}</small></button>`).join('')}</div></div>`;
       case 'h': return `<div class="set-sub">${r.label}</div>`;
       case 'btn': return `<div class="row press" data-act="${r.act}"><div class="lbl"><b>${r.label}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div>${icon('chevron', 'chev')}</div>`;
       case 'color': return `<div class="row"><div class="lbl"><b>${r.label}</b>${r.sub ? `<small>${r.sub}</small>` : ''}</div><input type="color" class="set-color" data-color="${r.k}" value="${v || (THEMES[s.theme] || THEMES.nebula).a1}">${v ? `<button class="chip" data-color-clear="${r.k}">Reset</button>` : ''}</div>`;
@@ -1312,7 +1348,7 @@ function openTx(id) {
   const t = store.data.tx.find(x => x.id === id); if (!t) return;
   const p = store.data.payees[t.pa] || {};
   const dt = new Date(t.ts - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  openSheet(`<h3>${esc(t.pn || t.pa || 'Payment')}</h3><p class="sub">${esc(t.pa || '')}</p>
+  openSheet(`<h3>${esc(t.pn || t.pa || 'Payment')}</h3><p class="sub">${t.pa ? esc(t.pa) + '<br>' : ''}<span class="tx-stamp">${icon('history')} ${new Date(t.ts).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })}</span></p>
     <div class="form-row"><label>Status</label><div class="w-chips">${['paid', 'pending', 'failed', 'cancelled'].map(s => `<button class="chip ${t.status === s ? 'on' : ''}" data-st="${s}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div></div>
     <div class="form-row"><label>Amount</label><input class="field num" id="eAm" type="number" inputmode="decimal" value="${t.am}"></div>
     <div class="form-row"><label>Payee name</label><input class="field" id="ePn" value="${esc(t.pn || '')}"></div>
@@ -1398,6 +1434,7 @@ async function act(a, el) {
     case 'receive': return openReceive({ openSheet, toast, haptic });
     case 'split': return openSplit({ openSheet, toast, haptic });
     case 'bills': return openBills({ openSheet, toast, haptic, openPay });
+    case 'setcat': setPage = v; renderSettings(); $('#s-settings').scrollTop = 0; return;
     case 'bt-q': return quickAdd(v, { toast, haptic, onChange: () => { render(); syncUniverse(); } });
     case 'bt-undo': return undoQuick({ toast, onChange: () => { render(); syncUniverse(); } });
     case 'bt-qedit': return openQuickEditor({ openSheet, toast, haptic, onChange: () => render() });
@@ -1529,6 +1566,7 @@ function bindGlobal() {
     const th = e.target.closest('[data-theme]'); if (th) { store.s.theme = th.dataset.theme; store.save(); applyAppearance(); renderSettings(); haptic('success'); if (U) U.supernova(); return; }
     const sc = e.target.closest('[data-setcat]'); if (sc) { setPage = sc.dataset.setcat; haptic('tap'); renderSettings(); $('#s-settings').scrollTop = 0; return; }
     if (e.target.closest('[data-setback]')) { setPage = null; haptic('tap'); renderSettings(); return; }
+    const kbs = e.target.closest('[data-kbs]'); if (kbs) { store.s.kbStyle = kbs.dataset.kbs; store.save(); haptic('tick'); refreshKeyboard(); $$('[data-kbs]').forEach(b => b.classList.toggle('on', b === kbs)); toast(KB_STYLES[kbs.dataset.kbs] + ' keyboard', 'keypad', 1200); return; }
     const fc = e.target.closest('[data-font]'); if (fc) { store.s.fontFamily = fc.dataset.font; store.save(); applyAppearance(); haptic('tick'); renderSettings(); return; }
     const lg = e.target.closest('[data-lang]'); if (lg) { store.s.lang = lg.dataset.lang; store.save(); applyAppearance(); haptic('tick'); render(); return; }
     const cc = e.target.closest('[data-color-clear]'); if (cc) { store.s[cc.dataset.colorClear] = ''; store.save(); applyAppearance(); renderSettings(); return; }
@@ -1593,12 +1631,12 @@ function bindGlobal() {
   document.addEventListener('pointermove', e => {
     lightAt(e);
     const w = e.target.closest && e.target.closest('.widget');
-    if (w && !editing && e.pointerType !== 'touch') { const r = w.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5; w.style.setProperty('--ry', (x * 10) + 'deg'); w.style.setProperty('--rx', (-y * 10) + 'deg'); w.style.setProperty('--sx', (100 - (x + .5) * 100) + '%'); }
+    if (w && !editing && e.pointerType !== 'touch' && store.s.miTilt !== false) { const r = w.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5; w.style.setProperty('--ry', (x * 10) + 'deg'); w.style.setProperty('--rx', (-y * 10) + 'deg'); w.style.setProperty('--sx', (100 - (x + .5) * 100) + '%'); }
   }, { passive: true });
   document.addEventListener('pointerout', e => { const w = e.target.closest && e.target.closest('.widget'); if (w && !w.contains(e.relatedTarget)) { w.style.setProperty('--rx', '0deg'); w.style.setProperty('--ry', '0deg'); w.style.setProperty('--sx', '120%'); } });
   document.addEventListener('pointerdown', e => {
     const t = e.target.closest('.key,.paybtn,.widget,.opt,.scan-act,.btn,.gallery-item,.app-tile .app-ico,.tx');
-    if (!t) return;
+    if (!t || store.s.miBurst === false) return;
     const r = t.getBoundingClientRect();
     const kx = t.offsetWidth / r.width || 1, ky = t.offsetHeight / r.height || 1;
     const b = document.createElement('span'); b.className = 'lit-burst'; b.style.left = ((e.clientX - r.left) * kx) + 'px'; b.style.top = ((e.clientY - r.top) * ky) + 'px';
@@ -1610,7 +1648,7 @@ function bindGlobal() {
 
   // touch tilt (gyro-driven) for widgets on phones
   addEventListener('deviceorientation', e => {
-    if (e.gamma == null || current !== 'home' || editing) return;
+    if (e.gamma == null || current !== 'home' || editing || store.s.miTilt === false) return;
     const ry = Math.max(-6, Math.min(6, e.gamma / 6)), rx = Math.max(-6, Math.min(6, -(e.beta - 45) / 8));
     root.style.setProperty('--gyx', rx + 'deg'); root.style.setProperty('--gyy', ry + 'deg');
     $$('#wgrid .widget').forEach(w => { w.style.setProperty('--rx', rx + 'deg'); w.style.setProperty('--ry', ry + 'deg'); w.style.setProperty('--sx', (60 - ry * 8) + '%'); });
@@ -1706,6 +1744,7 @@ async function boot() {
   store.load();
   applyAppearance();
   bindGlobal();
+  initKeyboard({ sfx, haptic });
   bindWidgetDrag();
   document.addEventListener('scroll', () => { scrolling = true; fpsPolicy(); clearTimeout(scrollT); scrollT = setTimeout(() => { scrolling = false; fpsPolicy(); }, 220); }, { passive: true, capture: true });
   try { applyRecurring(); } catch (e) {}

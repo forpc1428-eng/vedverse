@@ -1,7 +1,7 @@
 // Vedverse — extras: greetings, offline places, timeline + location, auto-confirm, reminders, biometric unlock,
 // universe receipts (22 styles), PDF statements, income, theme builder, time of day, dock editor, languages.
 // Everything runs on the phone; nothing needs the internet.
-import { store, stats, money, timeAgo } from './store.js';
+import { store, stats, money, timeAgo, stamp, localDT } from './store.js';
 import * as UPI from './upi.js';
 import { icon } from './icons.js';
 
@@ -340,12 +340,13 @@ export function openStatement(ctx) {
 export function monthIncome() { const n = new Date(), f = new Date(n.getFullYear(), n.getMonth(), 1).getTime(); return (store.data.income || []).filter(x => x.ts >= f).reduce((a, x) => a + (+x.am || 0), 0); }
 export function openIncome(ctx) {
   const { openSheet, toast, haptic, onChange } = ctx;
-  const list = () => (store.data.income || []).slice(0, 12).map(x => `<div class="bill"><div class="bill-ic" style="background:linear-gradient(135deg,#9ae6b4,#34d399)">₹</div><div class="bill-t"><b>${esc(x.src || 'Money in')}</b><small>${new Date(x.ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}${x.note ? ' · ' + esc(x.note) : ''}</small></div><b class="num" style="color:var(--good)">+${money(x.am)}</b><button class="icon-btn press" data-di="${x.id}">${icon('close')}</button></div>`).join('') || '<div class="w-empty">No money in yet this month.</div>';
+  const list = () => (store.data.income || []).slice(0, 12).map(x => `<div class="bill"><div class="bill-ic" style="background:linear-gradient(135deg,#9ae6b4,#34d399)">₹</div><div class="bill-t"><b>${esc(x.src || 'Money in')}</b><small>${stamp(x.ts)}${x.note ? ' · ' + esc(x.note) : ''}</small></div><b class="num" style="color:var(--good)">+${money(x.am)}</b><button class="icon-btn press" data-di="${x.id}">${icon('close')}</button></div>`).join('') || '<div class="w-empty">No money in yet this month.</div>';
   openSheet(`<h3>Money in</h3><p class="sub">Pocket money, salary, refunds… so “left this month” is real.</p>
     <div class="split-out glass"><div><small>This month</small><b class="num" id="inMonth">${money(monthIncome(), { force: true })}</b></div><div><small>Net (in − spent)</small><b class="num" id="inNet">${money(monthIncome() - stats().month, { force: true })}</b></div></div>
     <div class="bill-add glass"><b>Add money in</b>
       <div class="tool-row"><input class="field" id="inAm" inputmode="decimal" placeholder="Amount"><input class="field" id="inSrc" placeholder="From (Salary, Mom…)"></div>
       <input class="field" id="inNote" placeholder="Note (optional)">
+      <div class="form-row"><label>When</label><input class="field" type="datetime-local" id="inWhen" value="${localDT()}" max="${localDT()}"></div>
       <div class="chips-row">${['Salary', 'Pocket money', 'Refund', 'Gift', 'Freelance', 'Cashback'].map(x => `<button class="chip" data-src="${x}">${x}</button>`).join('')}</div>
       <button class="btn primary full press" id="inAdd">${icon('plus')} Add</button></div>
     <div class="bills mt" id="inList">${list()}</div>`, {
@@ -358,9 +359,10 @@ export function openIncome(ctx) {
       });
       $('#inAdd', el).onclick = () => {
         const am = +$('#inAm', el).value || 0; if (!(am > 0)) { toast('Enter an amount', 'alert'); return; }
-        const x = { id: 'i' + Date.now().toString(36), ts: Date.now(), am, src: $('#inSrc', el).value.trim() || 'Money in', note: $('#inNote', el).value.trim() };
-        store.data.income.unshift(x); store.save(); logEvent('income', { title: `Money in from ${x.src}`, amt: am });
-        ['inAm', 'inSrc', 'inNote'].forEach(i => { $('#' + i, el).value = ''; }); haptic('success'); repaint(); onChange && onChange();
+        const w = new Date($('#inWhen', el).value).getTime();
+        const x = { id: 'i' + Date.now().toString(36), ts: isFinite(w) && Math.abs(w - Date.now()) > 90000 ? Math.min(w, Date.now()) : Date.now(), am, src: $('#inSrc', el).value.trim() || 'Money in', note: $('#inNote', el).value.trim() };
+        store.data.income.unshift(x); store.data.income.sort((a, b) => b.ts - a.ts); store.save(); logEvent('income', { title: `Money in from ${x.src}`, amt: am });
+        ['inAm', 'inSrc', 'inNote'].forEach(i => { $('#' + i, el).value = ''; }); $('#inWhen', el).value = localDT(); $('#inWhen', el).max = localDT(); haptic('success'); repaint(); onChange && onChange();
       };
     },
   });

@@ -23,7 +23,11 @@ export const DEFAULT_SETTINGS = {
   liquid: true,
   three: true,
   bhEngine: 'video',
-  idIcon: 0, idName: '',      // the icon + name picked in “App icon & name” (shown inside the app too)      // video = pre-rendered black hole (zero lag) | live = real-time ray tracing
+  idIcon: 0, idName: '',
+  // built-in keyboard
+  kbOn: true, kbNum: true, kbText: true, kbStyle: 'glass', kbHeight: 'normal', kbCalc: true, kbPopup: true, kbSound: true, kbHaptic: true, kbAutoExpense: true,
+  // micro-interactions (each can be switched off)
+  miPress: true, miGlow: true, miBurst: true, miShine: true, miTilt: true, miList: true, miSheet: true, miScreen: true, miBlob: true, miKnob: true, miToast: true, miBars: true, miIcon: true, miOrb: true, miScroll: true,      // the icon + name picked in “App icon & name” (shown inside the app too)      // video = pre-rendered black hole (zero lag) | live = real-time ray tracing
   quality: 'auto',          // low | med | high | auto
   particles: 1,             // multiplier 0.3..1.6
   creature: true,
@@ -298,6 +302,17 @@ export function compact(v) {
   if (n >= 1000) return store.s.currency + (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
   return store.s.currency + Math.round(n);
 }
+// timestamp shown on every payment, expense and income: “Today · 3:42 pm”, “Yesterday · 9:05 am”, “Mon 24 Nov · 3:42 pm”
+export function stamp(ts) {
+  const d = new Date(ts), now = new Date();
+  const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+  const day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime(), t0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day0 - t0) / DAY);
+  const day = days === 0 ? 'Today' : days === 1 ? 'Yesterday' : d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) });
+  return day + ' · ' + time;
+}
+// value for <input type="datetime-local"> in the phone's own time zone
+export const localDT = (ts = Date.now()) => new Date(ts - new Date(ts).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 export function timeAgo(ts) {
   const d = Date.now() - ts;
   if (d < 60000) return 'just now';

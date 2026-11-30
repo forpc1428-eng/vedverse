@@ -1,6 +1,6 @@
 // Vedverse — Budget tracker mode: a home built for tracking every rupee (cash, UPI, card), category budgets,
 // month overview, savings, bills and quick insights. Same data as Scanner mode; flip between them in Settings.
-import { store, stats, money, daily, paid, sum, compact, DAY, startOfDay } from './store.js';
+import { store, stats, money, daily, paid, sum, compact, DAY, startOfDay, stamp, localDT } from './store.js';
 import { icon } from './icons.js';
 import { ring, bars } from './widgets.js';
 import { greeting, monthIncome } from './extras.js';
@@ -129,12 +129,12 @@ export function openAddExpense(ctx, preset = {}) {
     <div class="w-chips bt-chips">${cats.map(c => `<button class="chip ${c.id === cat ? 'on' : ''}" data-btc="${c.id}">${c.icon} ${esc(c.name)}</button>`).join('')}</div>
     <div class="form-row mt"><label>Paid by</label></div>
     <div class="w-chips bt-chips">${Object.entries(METHODS).map(([k, [e, l]]) => `<button class="chip ${k === method ? 'on' : ''}" data-btm="${k}">${e} ${l}</button>`).join('')}</div>
-    <div class="form-row mt"><label>Date</label><input class="field" type="date" id="btDate" value="${today}" max="${today}" style="flex:0 0 170px"></div>
+    <div class="form-row mt"><label>When</label><input class="field" type="datetime-local" id="btDate" value="${localDT()}" max="${localDT()}" style="flex:0 0 210px"></div>
     <button class="btn primary press mt" id="btSave" style="width:100%">${icon('check')} Save expense</button>`, {
     key: 'bt-add',
     onMount(el, close) {
       const amt = $('#btAmt', el);
-      setTimeout(() => amt.focus(), 250);
+      if (store.s.kbAutoExpense !== false) setTimeout(() => amt.focus(), 250);
       el.addEventListener('click', e => {
         const c = e.target.closest('[data-btc]'); if (c) { cat = c.dataset.btc; el.querySelectorAll('[data-btc]').forEach(x => x.classList.toggle('on', x === c)); haptic('tick'); return; }
         const m = e.target.closest('[data-btm]'); if (m) { method = m.dataset.btm; el.querySelectorAll('[data-btm]').forEach(x => x.classList.toggle('on', x === m)); haptic('tick'); }
@@ -145,7 +145,8 @@ export function openAddExpense(ctx, preset = {}) {
         const am = Math.round((+v || 0) * 100) / 100;
         if (!(am > 0)) { toast('Enter an amount', 'info'); amt.focus(); return; }
         const d = $('#btDate', el).value, note = $('#btNote', el).value.trim();
-        const ts = d && d !== today ? new Date(d + 'T12:00:00').getTime() : Date.now();
+        const picked = d ? new Date(d).getTime() : NaN;
+        const ts = isFinite(picked) && Math.abs(picked - Date.now()) > 90000 ? Math.min(picked, Date.now()) : Date.now();   // untouched = exact now (to the second)
         const c = store.cat(cat);
         store.addTx({ pa: '', pn: note || c.name, am, note: note ? '' : '', cat, status: 'paid', app: method, ts, manual: true });
         store.s.lastManualCat = cat; store.s.lastMethod = method; store.save();

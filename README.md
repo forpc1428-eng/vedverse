@@ -73,6 +73,8 @@ Scan any UPI QR in milliseconds, pay with the app you like, and watch your unive
 
 ### 📊 Track everything
 - **Zero-lag black hole**: all 17 colours are pre-rendered with the real ray tracer and played as seamless video loops; the phone also re-renders each colour at its exact screen size while idle and keeps it forever.
+- **Vedverse keyboard**: built-in number pad with calculator keys and a full text keyboard in 12 styles (Settings → Keyboard), plus on/off switches for 15 micro-interactions.
+- **Timestamps** on every payment, expense and income, with a date-and-time picker.
 - **Budget tracker mode** (big switch at the top of Settings): quick expenses, recurring expenses, spending calendar, movable widgets, and Home becomes a budget dashboard. Add cash, UPI or card expenses in one tap, set **category limits**, and see the month overview, forecast, savings goal and weekly chart.
 - History with search and filters, a **timeline** of every scan and payment (with optional precise location), and a 3D **sky** view of your payees.
 - **Insights**: spending rhythm, categories, forecast, money in vs out, and *Sound of your month*.
